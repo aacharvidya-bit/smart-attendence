@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QR Code - SmartAttend</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <style>
+    body { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:100vh; }
+    .qr-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 2.5rem;
+      text-align: center;
+      max-width: 420px;
+      width: 100%;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+    .qr-box {
+      background: #fff;
+      border-radius: 16px;
+      padding: 1.2rem;
+      display: inline-block;
+      margin: 1.5rem 0;
+      position: relative;
+    }
+    .qr-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      color: #fff;
+      font-weight: 600;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .qr-overlay.show { opacity: 1; }
+    .timer-bar-wrap {
+      background: var(--card2);
+      border-radius: 100px;
+      height: 8px;
+      margin: 0.5rem 0 1rem;
+      overflow: hidden;
+    }
+    .timer-bar {
+      height: 100%;
+      border-radius: 100px;
+      background: var(--success);
+      transition: width 1s linear, background 0.5s;
+    }
+    .token-display {
+      font-family: 'Courier New', monospace;
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: 0.3em;
+      color: var(--primary-light);
+      background: var(--card2);
+      padding: 0.6rem 1.2rem;
+      border-radius: 10px;
+      margin: 0.5rem 0;
+    }
+    .expires-badge {
+      display: inline-block;
+      padding: 0.3rem 0.8rem;
+      border-radius: 100px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      margin-top: 0.5rem;
+    }
+    .expires-ok { background: rgba(16,185,129,0.15); color: #6ee7b7; }
+    .expires-warn { background: rgba(245,158,11,0.15); color: #fcd34d; }
+    .expires-danger { background: rgba(239,68,68,0.15); color: #fca5a5; }
+    .session-pill {
+      background: rgba(16,185,129,0.15);
+      border: 1px solid rgba(16,185,129,0.3);
+      color: #6ee7b7;
+      padding: 0.4rem 1rem;
+      border-radius: 100px;
+      font-size: 0.85rem;
+      margin-bottom: 1rem;
+      display: inline-block;
+    }
+    .instruction {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+      margin-top: 1rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+    }
+    #no-session {
+      text-align: center;
+      padding: 2rem;
+    }
+  </style>
+</head>
+<body>
+  <nav class="navbar" style="width:100%">
+    <div class="nav-brand"><span class="nav-icon">🎓</span><span>SmartAttend</span></div>
+    <div class="nav-links">
+      <a href="/admin.html" class="nav-link">Admin Panel</a>
+      <a href="/" class="nav-link">Home</a>
+    </div>
+  </nav>
+
+  <div style="padding:2rem;width:100%;display:flex;justify-content:center">
+    <div class="qr-card">
+
+      <div id="no-session" style="display:none">
+        <div style="font-size:3rem;margin-bottom:1rem">⚠️</div>
+        <h2 style="font-size:1.2rem;margin-bottom:0.5rem">No Active Session</h2>
+        <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:1.5rem">
+          Create a session in Admin Panel first, then come back here to show the QR.
+        </p>
+        <a href="/admin.html" class="btn btn-primary">Go to Admin Panel →</a>
+      </div>
+
+      <div id="qr-content" style="display:none">
+        <div class="session-pill" id="session-label">🟢 Loading...</div>
+        <h2 style="font-size:1.1rem;font-weight:600;margin-bottom:0.2rem">Scan to Mark Attendance</h2>
+        <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:0">QR refreshes every 20 seconds</p>
+
+        <!-- QR Code -->
+        <div class="qr-box">
+          <div id="qr-canvas"></div>
+          <div class="qr-overlay" id="qr-overlay">🔄 Refreshing...</div>
+        </div>
+
+        <!-- Token text -->
+        <div class="token-display" id="token-text">——————</div>
+
+        <!-- Timer bar -->
+        <div class="timer-bar-wrap">
+          <div class="timer-bar" id="timer-bar" style="width:100%"></div>
+        </div>
+
+        <!-- Expires badge -->
+        <div class="expires-badge expires-ok" id="expires-badge">⏱ 20 seconds remaining</div>
+
+        <!-- Instruction -->
+        <div class="instruction">
+          Show this screen to students.<br>
+          They scan it on the <strong>Mark Attendance</strong> page.<br>
+          QR auto-changes — screenshots won't work after 20s.
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    let qrCode = null;
+    let currentToken = null;
+    let currentSessionId = null;
+    let timerInterval = null;
+
+    async function fetchAndUpdate() {
+      try {
+        const res = await fetch('/api/qr/current');
+        if (!res.ok) {
+          document.getElementById('no-session').style.display = 'block';
+          document.getElementById('qr-content').style.display = 'none';
+          return;
+        }
+        const data = await res.json();
+        document.getElementById('no-session').style.display = 'none';
+        document.getElementById('qr-content').style.display = 'block';
+        document.getElementById('session-label').textContent = `🟢 ${data.subject}`;
+        currentSessionId = data.session_id;
+
+        if (data.token !== currentToken) {
+          currentToken = data.token;
+          updateQR(data.token, data.session_id);
+        }
+      } catch(e) {
+        console.error(e);
+      }
+    }
+
+    function updateQR(token, session_id) {
+      // Show overlay while refreshing
+      document.getElementById('qr-overlay').classList.add('show');
+
+      setTimeout(() => {
+        // QR value encodes: token|session_id so student app can parse it
+        const qrValue = `SMARTATTEND:${token}:${session_id}`;
+
+        const canvas = document.getElementById('qr-canvas');
+        canvas.innerHTML = '';
+
+        qrCode = new QRCode(canvas, {
+          text: qrValue,
+          width: 220,
+          height: 220,
+          colorDark: '#000000',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.H
+        });
+
+        document.getElementById('token-text').textContent = token;
+        document.getElementById('qr-overlay').classList.remove('show');
+      }, 300);
+    }
+
+    function updateTimer() {
+      const now = Math.floor(Date.now() / 1000);
+      const secondsInSlot = now % 20;
+      const remaining = 20 - secondsInSlot;
+      const pct = (remaining / 20) * 100;
+
+      const bar = document.getElementById('timer-bar');
+      const badge = document.getElementById('expires-badge');
+
+      bar.style.width = pct + '%';
+
+      if (remaining > 10) {
+        bar.style.background = 'var(--success)';
+        badge.className = 'expires-badge expires-ok';
+      } else if (remaining > 5) {
+        bar.style.background = 'var(--warning)';
+        badge.className = 'expires-badge expires-warn';
+      } else {
+        bar.style.background = 'var(--danger)';
+        badge.className = 'expires-badge expires-danger';
+      }
+
+      badge.textContent = `⏱ ${remaining} second${remaining !== 1 ? 's' : ''} remaining`;
+
+      // Fetch new QR when slot changes
+      if (secondsInSlot === 0) {
+        fetchAndUpdate();
+      }
+    }
+
+    // Init
+    fetchAndUpdate();
+    timerInterval = setInterval(updateTimer, 1000);
+    updateTimer();
+  </script>
+</body>
+</html>

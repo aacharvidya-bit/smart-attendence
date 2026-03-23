@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mark Attendance - SmartAttend</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    .steps-nav {
+      display: flex; align-items: stretch; gap: 0;
+      margin-bottom: 2rem;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); overflow: hidden;
+    }
+    .step-nav-item {
+      flex: 1; padding: 0.9rem 0.5rem; text-align: center;
+      font-size: 0.8rem; color: var(--text-muted);
+      border-right: 1px solid var(--border);
+    }
+    .step-nav-item:last-child { border-right: none; }
+    .step-nav-item.active { background: rgba(79,70,229,0.15); color: var(--primary-light); font-weight: 600; }
+    .step-nav-item.done { background: rgba(16,185,129,0.1); color: var(--success); }
+    .step-nav-item .sn { font-size: 1rem; display: block; margin-bottom: 0.15rem; }
+
+    .qr-scan-box {
+      position: relative; border-radius: 16px;
+      overflow: hidden; background: #000;
+      width: 260px; height: 260px;
+      margin: 0 auto 1rem;
+    }
+    .qr-scan-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .qr-scan-line {
+      position: absolute; left: 10%; right: 10%; height: 2px;
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+      animation: scanline 2s linear infinite;
+      top: 10%;
+    }
+    @keyframes scanline { 0% { top: 10%; } 100% { top: 90%; } }
+    .qr-corner {
+      position: absolute; width: 22px; height: 22px;
+      border-color: var(--success); border-style: solid;
+    }
+    .qr-corner.tl { top:8px; left:8px; border-width:3px 0 0 3px; }
+    .qr-corner.tr { top:8px; right:8px; border-width:3px 3px 0 0; }
+    .qr-corner.bl { bottom:8px; left:8px; border-width:0 0 3px 3px; }
+    .qr-corner.br { bottom:8px; right:8px; border-width:0 3px 3px 0; }
+    .manual-input-wrap { display: flex; gap: 0.5rem; margin-top: 0.8rem; }
+
+    .face-wrap {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 1rem; margin-bottom: 1rem;
+    }
+    @media(max-width:600px) { .face-wrap { grid-template-columns: 1fr; } }
+
+    .cam-box {
+      position: relative; border-radius: 12px;
+      overflow: hidden; background: #000; aspect-ratio: 4/3;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .cam-box video { position: absolute; top:0; left:0; width:100%; height:100%; object-fit:cover; }
+    .cam-box canvas { position: absolute; top:0; left:0; width:100%; height:100%; }
+    .cam-box img { position: absolute; top:0; left:0; width:100%; height:100%; object-fit:cover; }
+    .cam-label {
+      position: absolute; bottom:0; left:0; right:0;
+      background: rgba(0,0,0,0.65); padding: 0.4rem 0.8rem;
+      font-size: 0.75rem; color: #fff; z-index:10;
+    }
+    .corner { position: absolute; width:18px; height:18px; border-color: var(--primary-light); border-style: solid; z-index:10; }
+    .corner.tl { top:8px; left:8px; border-width:3px 0 0 3px; }
+    .corner.tr { top:8px; right:8px; border-width:3px 3px 0 0; }
+    .corner.bl { bottom:8px; left:8px; border-width:0 0 3px 3px; }
+    .corner.br { bottom:8px; right:8px; border-width:0 3px 3px 0; }
+
+    .model-bar {
+      display: flex; align-items: center; gap: 0.8rem;
+      padding: 0.9rem 1.1rem;
+      background: var(--card2); border-radius: 10px; margin-bottom: 0.8rem;
+    }
+    .geo-bar {
+      display: flex; align-items: center; gap: 0.8rem;
+      padding: 0.9rem 1.1rem;
+      background: var(--card2); border-radius: 10px; margin-bottom: 0.8rem;
+    }
+    .dot { width:12px; height:12px; border-radius:50%; flex-shrink:0; }
+    .dot.pending { background:var(--warning); animation:pulse 1.5s infinite; }
+    .dot.ok { background:var(--success); }
+    .dot.fail { background:var(--danger); }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+    .pbar-wrap { background:var(--card2); border-radius:100px; height:5px; margin:0.5rem 0 1rem; }
+    .pbar { height:100%; border-radius:100px; background:var(--primary); transition:width 0.4s; }
+
+    .student-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(110px,1fr));
+      gap: 0.6rem; max-height: 280px; overflow-y: auto; padding: 0.3rem;
+    }
+    .stu-card {
+      background: var(--card2); border: 2px solid var(--border);
+      border-radius: 10px; padding: 0.75rem 0.4rem;
+      text-align: center; cursor: pointer; transition: all 0.15s;
+    }
+    .stu-card:hover { border-color: var(--primary); transform: translateY(-1px); }
+    .stu-card.selected { border-color: var(--success); background: rgba(16,185,129,0.1); }
+    .stu-card img {
+      width: 42px; height: 42px; border-radius:50%;
+      object-fit:cover; margin-bottom:0.35rem; display:block; margin-left:auto; margin-right:auto;
+    }
+    .stu-av {
+      width:42px; height:42px; border-radius:50%;
+      background: var(--primary); display:flex; align-items:center; justify-content:center;
+      font-size:1.1rem; margin: 0 auto 0.35rem;
+    }
+    .sname { font-size:0.75rem; font-weight:500; line-height:1.2; }
+    .sroll { font-size:0.68rem; color:var(--text-muted); margin-top:0.1rem; }
+
+    .check-list { list-style:none; padding:0; margin:0; }
+    .check-list li {
+      display:flex; align-items:center; gap:0.7rem;
+      padding:0.55rem 0; border-bottom:1px solid var(--border);
+      font-size:0.87rem;
+    }
+    .check-list li:last-child { border-bottom:none; }
+    .ci { font-size:1.1rem; width:22px; text-align:center; }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <div class="nav-brand"><span class="nav-icon">🎓</span><span>SmartAttend</span></div>
+    <div class="nav-links">
+      <a href="/" class="nav-link">Home</a>
+      <a href="/student.html" class="nav-link">Student</a>
+      <a href="/mark.html" class="nav-link active">Mark Attendance</a>
+      <a href="/admin.html" class="nav-link">Admin</a>
+    </div>
+  </nav>
+
+  <div class="page-container" style="max-width:820px">
+    <div class="page-header">
+      <h1>📋 Mark Attendance</h1>
+      <p>3 steps: Select student → Verify location → Scan face</p>
+    </div>
+
+    <div id="no-session-msg" class="alert alert-warning" style="display:none">
+      ⚠️ <strong>No active session.</strong> Ask your teacher to create a session from Admin Panel first.
+    </div>
+    <div id="session-banner" class="session-active-banner" style="display:none">
+      <div>
+        <h3 id="sess-title" style="font-size:1rem;font-weight:600;color:var(--success)">—</h3>
+        <p id="sess-meta" style="font-size:0.82rem;color:var(--text-muted);margin-top:0.2rem">—</p>
+      </div>
+      <span class="badge badge-success">🟢 Active Session</span>
+    </div>
+
+    <!-- Step Nav -->
+    <div class="steps-nav">
+      <div class="step-nav-item active" id="snav-1"><span class="sn">📷</span>QR Scan</div>
+      <div class="step-nav-item" id="snav-2"><span class="sn">👤</span>Student</div>
+      <div class="step-nav-item" id="snav-3"><span class="sn">📍</span>Location</div>
+      <div class="step-nav-item" id="snav-4"><span class="sn">📸</span>Face</div>
+      <div class="step-nav-item" id="snav-5"><span class="sn">✅</span>Submit</div>
+    </div>
+
+    <!-- STEP 1: QR SCAN -->
+    <div id="step-1">
+      <div class="card">
+        <div class="card-title">📷 Step 1: Scan the QR Code</div>
+        <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:1rem">
+          Ask your teacher to show the QR code on their screen. Scan it to verify you are in class.
+          The QR changes every 20 seconds — you cannot use a screenshot.
+        </p>
+        <div class="qr-scan-box" id="qr-scan-box">
+          <video id="qr-video" autoplay muted playsinline></video>
+          <canvas id="qr-canvas" style="display:none"></canvas>
+          <div class="qr-scan-line" id="scan-line"></div>
+          <div class="qr-corner tl"></div><div class="qr-corner tr"></div>
+          <div class="qr-corner bl"></div><div class="qr-corner br"></div>
+        </div>
+        <div id="qr-status" class="alert alert-info" style="margin-bottom:0.8rem">
+          📷 Point your camera at the QR code shown by your teacher...
+        </div>
+        <div style="margin-top:0.5rem">
+          <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:0.4rem">
+            Can't scan? Enter the code manually:
+          </div>
+          <div class="manual-input-wrap">
+            <input type="text" class="form-input" id="manual-token"
+              placeholder="Enter 8-character code" maxlength="8"
+              style="text-transform:uppercase;letter-spacing:0.15em;font-family:monospace;font-size:1.1rem">
+            <button class="btn btn-secondary" onclick="submitManualToken()">Verify</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 2: SELECT STUDENT -->
+    <div id="step-2" style="display:none">
+      <div class="card">
+        <div class="card-title">👤 Step 2: Select your name</div>
+        <div id="stu-grid-wrap">
+          <div style="text-align:center;padding:2rem;color:var(--text-muted)">
+            <div class="spinner"></div><p style="margin-top:0.5rem">Loading students...</p>
+          </div>
+        </div>
+        <div id="sel-info" class="alert alert-info" style="display:none;margin-top:1rem">
+          ✅ Selected: <strong id="sel-name">—</strong> &nbsp;·&nbsp; Roll: <strong id="sel-roll">—</strong>
+        </div>
+        <!-- FIX 1: btn2 is correctly enabled by selectStu() -->
+        <button class="btn btn-primary btn-full" style="margin-top:1rem"
+          id="btn2" onclick="goStep(3)" disabled>Continue →</button>
+      </div>
+    </div>
+
+    <!-- STEP 3: LOCATION -->
+    <div id="step-3" style="display:none">
+      <div class="card">
+        <div class="card-title">📍 Step 3: Location Verification</div>
+        <div class="geo-bar">
+          <div class="dot pending" id="geo-dot"></div>
+          <div>
+            <div id="geo-txt" style="font-weight:500">Checking your GPS...</div>
+            <div id="geo-sub" style="font-size:0.78rem;color:var(--text-muted);margin-top:0.1rem">Please allow location access when prompted</div>
+          </div>
+        </div>
+        <div class="pbar-wrap"><div class="pbar" id="geo-pbar" style="width:20%"></div></div>
+        <div id="geo-result"></div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:1rem">
+          <button class="btn btn-secondary btn-sm" onclick="checkGeo()">🔄 Retry GPS</button>
+          <button class="btn btn-secondary btn-sm" onclick="demoGeo()">🧪 Demo Mode (no GPS)</button>
+        </div>
+        <!-- btn3 is correctly managed by geo functions only -->
+        <button class="btn btn-primary btn-full" id="btn3" onclick="goStep(4)" disabled>Continue →</button>
+      </div>
+    </div>
+
+    <!-- STEP 4: FACE -->
+    <div id="step-4" style="display:none">
+      <div class="card">
+        <div class="card-title">📸 Step 4: Face Recognition</div>
+
+        <div class="model-bar" id="model-bar">
+          <span id="model-icon" style="font-size:1.3rem">⏳</span>
+          <div>
+            <div id="model-txt" style="font-weight:500">Loading face recognition AI...</div>
+            <div id="model-sub" style="font-size:0.78rem;color:var(--text-muted)">~15–30 sec on first load (6MB models)</div>
+          </div>
+        </div>
+        <div class="pbar-wrap"><div class="pbar" id="model-pbar" style="width:5%"></div></div>
+
+        <div id="face-ui" style="display:none">
+          <div class="face-wrap">
+            <div>
+              <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.4rem">📷 Live Camera</div>
+              <div class="cam-box">
+                <video id="video" autoplay muted playsinline></video>
+                <canvas id="overlay"></canvas>
+                <div class="corner tl"></div><div class="corner tr"></div>
+                <div class="corner bl"></div><div class="corner br"></div>
+                <div class="cam-label" id="cam-lbl">Starting camera...</div>
+              </div>
+            </div>
+            <div>
+              <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.4rem">🖼️ Registered Photo</div>
+              <div class="cam-box" style="background:var(--card2)">
+                <img id="ref-img" src="" alt="ref" style="display:none">
+                <div id="no-ref" style="text-align:center;padding:1rem;color:var(--text-muted);font-size:0.82rem;z-index:1">
+                  📷<br>No photo registered<br><span style="font-size:0.7rem">Face presence check only</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="face-result"></div>
+          <button class="btn btn-primary btn-full" id="btn-scan" onclick="doFaceScan()">📸 Scan My Face</button>
+          <button class="btn btn-secondary btn-sm" id="btn-retry" onclick="doFaceScan()" style="display:none;margin-top:0.5rem">🔄 Retry Scan</button>
+        </div>
+
+        <!-- FIX 2/3/4: btn4 is correctly enabled by face functions -->
+        <button class="btn btn-primary btn-full" id="btn4" onclick="goStep(5)" disabled style="margin-top:1rem">Continue →</button>
+      </div>
+    </div>
+
+    <!-- STEP 5: CONFIRM & SUBMIT -->
+    <div id="step-5" style="display:none">
+      <div class="card" style="border-color:var(--success)">
+        <div class="card-title" style="color:var(--success)">✅ Step 5: Confirm & Submit</div>
+        <ul class="check-list" id="confirm-list"></ul>
+        <button class="btn btn-success btn-full btn-lg" id="btn-submit"
+          onclick="submitAttendance()" style="margin-top:1.5rem">✅ Mark My Attendance</button>
+      </div>
+    </div>
+
+    <div id="final" style="display:none"></div>
+  </div>
+
+  <script src="https://unpkg.com/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script>
+  let students=[], selectedStudent=null, currentSession=null;
+  let userLat=null, userLng=null, geoOK=false, faceOK=false;
+  let cameraStream=null, qrStream=null, modelsLoaded=false;
+  let qrVerified=false, qrScanInterval=null;
+
+  const MODEL_URLS = [
+    'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model',
+    'https://unpkg.com/face-api.js@0.22.2/weights',
+    'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights'
+  ];
+
+  // ── Init ──────────────────────────────────────────────
+  async function init() {
+    try {
+      currentSession = await fetch('/api/sessions/active').then(r=>r.json());
+      if (currentSession) {
+        document.getElementById('session-banner').style.display = 'flex';
+        document.getElementById('sess-title').textContent = currentSession.subject;
+        document.getElementById('sess-meta').textContent =
+          `Teacher: ${currentSession.teacher||'N/A'} · ${currentSession.date} · Geo-fence: ${currentSession.radius}m`;
+      } else {
+        document.getElementById('no-session-msg').style.display = 'flex';
+      }
+    } catch(e){}
+
+    try {
+      students = await fetch('/api/students').then(r=>r.json());
+      renderGrid();
+    } catch(e) {
+      document.getElementById('stu-grid-wrap').innerHTML =
+        '<div class="alert alert-danger">❌ Could not load students. Is the server running?</div>';
+    }
+
+    startQRScanner();
+  }
+
+  // ── QR Scanner ────────────────────────────────────────
+  async function startQRScanner() {
+    try {
+      qrStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width:{ideal:640}, height:{ideal:480} }
+      });
+      const video = document.getElementById('qr-video');
+      video.srcObject = qrStream;
+      await new Promise(res => video.onloadedmetadata = res);
+
+      const canvas = document.getElementById('qr-canvas');
+      const ctx = canvas.getContext('2d');
+
+      qrScanInterval = setInterval(() => {
+        if(qrVerified) { clearInterval(qrScanInterval); return; }
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height);
+        if (code && code.data.startsWith('SMARTATTEND:')) {
+          processQRData(code.data);
+        }
+      }, 300);
+    } catch(e) {
+      document.getElementById('qr-status').className = 'alert alert-warning';
+      document.getElementById('qr-status').textContent = '⚠️ Camera unavailable for QR scan. Enter the code manually below.';
+    }
+  }
+
+  async function processQRData(data) {
+    const parts = data.split(':');
+    if (parts.length !== 3) return;
+    const token = parts[1];
+    const session_id = parseInt(parts[2]);
+    await validateQRToken(token, session_id);
+  }
+
+  async function submitManualToken() {
+    const token = document.getElementById('manual-token').value.trim().toUpperCase();
+    if (!token || token.length < 6) {
+      document.getElementById('qr-status').className = 'alert alert-danger';
+      document.getElementById('qr-status').textContent = '❌ Enter the full code shown on the QR screen.';
+      return;
+    }
+    if (!currentSession) {
+      document.getElementById('qr-status').className = 'alert alert-danger';
+      document.getElementById('qr-status').textContent = '❌ No active session. Ask teacher to create a session first.';
+      return;
+    }
+    await validateQRToken(token, currentSession.id);
+  }
+
+  async function validateQRToken(token, session_id) {
+    document.getElementById('qr-status').className = 'alert alert-info';
+    document.getElementById('qr-status').textContent = '🔍 Verifying QR code...';
+    try {
+      const res = await fetch('/api/qr/validate', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ token, session_id })
+      });
+      const data = await res.json();
+      if (data.valid) {
+        qrVerified = true;
+        clearInterval(qrScanInterval);
+        if (qrStream) qrStream.getTracks().forEach(t=>t.stop());
+        document.getElementById('scan-line').style.display = 'none';
+        document.getElementById('qr-status').className = 'alert alert-success';
+        document.getElementById('qr-status').textContent = `✅ QR Verified! Subject: ${data.subject}`;
+        setTimeout(() => goStep(2), 800);
+      } else {
+        document.getElementById('qr-status').className = 'alert alert-danger';
+        document.getElementById('qr-status').textContent = '❌ ' + data.message;
+      }
+    } catch(e) {
+      document.getElementById('qr-status').className = 'alert alert-danger';
+      document.getElementById('qr-status').textContent = '❌ Server error: ' + e.message;
+    }
+  }
+
+  // ── Student Grid ──────────────────────────────────────
+  function renderGrid() {
+    const wrap = document.getElementById('stu-grid-wrap');
+    if (!students.length) {
+      wrap.innerHTML = '<div class="empty-state"><div class="e-icon">👤</div><p>No students registered.<br>Admin must add students first.</p></div>';
+      return;
+    }
+    wrap.innerHTML = `<div class="student-grid">${students.map(s=>`
+      <div class="stu-card" id="sc-${s.id}" onclick="selectStu(${s.id})">
+        ${s.has_photo ? `<img src="" data-id="${s.id}" class="lp" alt="${s.name}"
+            onerror="this.style.display='none';this.nextSibling.style.removeProperty('display')">
+          <div class="stu-av" style="display:none">👤</div>` :
+          `<div class="stu-av">👤</div>`}
+        <div class="sname">${s.name}</div>
+        <div class="sroll">${s.roll_no}</div>
+      </div>`).join('')}</div>`;
+    students.filter(s=>s.has_photo).forEach(s=>{
+      fetch(`/api/students/${s.id}/photo`).then(r=>r.json()).then(d=>{
+        const img = document.querySelector(`.lp[data-id="${s.id}"]`);
+        if(img && d.photo_data){ img.src=d.photo_data; img.style.display='block'; }
+      }).catch(()=>{});
+    });
+  }
+
+  function selectStu(id) {
+    selectedStudent = students.find(s=>s.id===id);
+    document.querySelectorAll('.stu-card').forEach(el=>el.classList.remove('selected'));
+    document.getElementById('sc-'+id).classList.add('selected');
+    document.getElementById('sel-name').textContent = selectedStudent.name;
+    document.getElementById('sel-roll').textContent = selectedStudent.roll_no;
+    document.getElementById('sel-info').style.display='flex';
+    // ✅ FIX 1: Enable btn2 (Step 2's Continue button), not btn3
+    document.getElementById('btn2').disabled=false;
+  }
+
+  // ── Step Navigation ───────────────────────────────────
+  function goStep(n) {
+    [1,2,3,4,5].forEach(i=>{
+      document.getElementById('step-'+i).style.display='none';
+      const nav=document.getElementById('snav-'+i);
+      nav.className='step-nav-item'+(i<n?' done':i===n?' active':'');
+    });
+    document.getElementById('step-'+n).style.display='block';
+    window.scrollTo({top:0,behavior:'smooth'});
+    if(n===3) startGeo();
+    if(n===4) startFaceStep();
+    if(n===5) buildConfirm();
+  }
+
+  // ── Step 3: Geo ───────────────────────────────────────
+  function startGeo(){ geoOK=false; document.getElementById('btn3').disabled=true; checkGeo(); }
+
+  function checkGeo() {
+    setGeo('pending','Checking your GPS...','Allow location when browser asks');
+    document.getElementById('geo-pbar').style.width='20%';
+    document.getElementById('geo-result').innerHTML='';
+    document.getElementById('btn3').disabled=true;
+
+    if(!navigator.geolocation){
+      setGeo('fail','Geolocation not supported','Use Demo Mode below'); return;
+    }
+    navigator.geolocation.getCurrentPosition(pos=>{
+      userLat=pos.coords.latitude; userLng=pos.coords.longitude;
+      document.getElementById('geo-pbar').style.width='100%';
+      if(!currentSession){
+        setGeo('ok','✅ Location acquired',`${userLat.toFixed(5)}, ${userLng.toFixed(5)}`);
+        geoOK=true; document.getElementById('btn3').disabled=false; return;
+      }
+      const d=haversine(userLat,userLng,currentSession.lat,currentSession.lng);
+      if(d<=currentSession.radius){
+        setGeo('ok',`✅ Inside classroom zone — ${Math.round(d)}m away`,`Required: <${currentSession.radius}m`);
+        showGeoResult('success',`📍 Location verified! ${Math.round(d)}m from class centre.`);
+        geoOK=true; document.getElementById('btn3').disabled=false;
+      } else {
+        setGeo('fail',`❌ ${Math.round(d)}m away — outside ${currentSession.radius}m fence`,
+          `Your coords: ${userLat.toFixed(4)}, ${userLng.toFixed(4)}`);
+        showGeoResult('danger',`❌ Too far (${Math.round(d)}m). Must be within ${currentSession.radius}m. Move closer or use Demo Mode.`);
+      }
+    }, err=>{
+      setGeo('fail','GPS unavailable',err.message);
+      showGeoResult('warning','⚠️ GPS failed. If you\'re physically in class, click "Demo Mode" below.');
+      document.getElementById('geo-pbar').style.width='50%';
+    },{enableHighAccuracy:true,timeout:12000});
+  }
+
+  function demoGeo(){
+    userLat=currentSession?currentSession.lat:12.9716;
+    userLng=currentSession?currentSession.lng:77.5946;
+    geoOK=true;
+    setGeo('ok','🧪 Demo Mode active','Using classroom coords (GPS bypassed for demo)');
+    document.getElementById('geo-pbar').style.width='100%';
+    showGeoResult('warning','⚠️ Demo mode — GPS skipped. In real deployment student\'s actual GPS is verified.');
+    document.getElementById('btn3').disabled=false;
+  }
+
+  function setGeo(state,txt,sub){
+    document.getElementById('geo-dot').className='dot '+state;
+    document.getElementById('geo-txt').textContent=txt;
+    document.getElementById('geo-sub').textContent=sub;
+  }
+  function showGeoResult(type,msg){
+    document.getElementById('geo-result').innerHTML=
+      `<div class="alert alert-${type}" style="margin-bottom:0.8rem">${msg}</div>`;
+  }
+  function haversine(a,b,c,d){
+    const R=6371000,dL=(c-a)*Math.PI/180,dO=(d-b)*Math.PI/180;
+    const x=Math.sin(dL/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dO/2)**2;
+    return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+  }
+
+  // ── Step 4: Face ──────────────────────────────────────
+  async function startFaceStep() {
+    document.getElementById('btn4').disabled=true;
+    document.getElementById('face-result').innerHTML='';
+    document.getElementById('btn-scan').style.display='block';
+    document.getElementById('btn-retry').style.display='none';
+    faceOK=false;
+
+    // Load reference photo
+    const refImg = document.getElementById('ref-img');
+    const noRef = document.getElementById('no-ref');
+    refImg.style.display='none';
+    noRef.style.display='block';
+
+    if(selectedStudent.has_photo){
+      try{
+        const d=await fetch(`/api/students/${selectedStudent.id}/photo`).then(r=>r.json());
+        if(d.photo_data){
+          refImg.src=d.photo_data;
+          refImg.style.display='block';
+          noRef.style.display='none';
+        }
+      }catch(e){ console.warn('Could not load ref photo:', e); }
+    }
+
+    await loadModels();
+    await openCamera();
+    document.getElementById('face-ui').style.display='block';
+  }
+
+  async function loadModels(){
+    if(modelsLoaded) return;
+    for(let i=0;i<MODEL_URLS.length;i++){
+      const url=MODEL_URLS[i];
+      try{
+        setModel('⏳',`Loading models (source ${i+1}/${MODEL_URLS.length})...`,'TinyFaceDetector...',15);
+        await faceapi.nets.tinyFaceDetector.loadFromUri(url);
+        setModel('⏳','Loading FaceLandmarks...','FaceLandmark68Net...',50);
+        await faceapi.nets.faceLandmark68Net.loadFromUri(url);
+        setModel('⏳','Loading FaceRecognition...','FaceRecognitionNet...',80);
+        await faceapi.nets.faceRecognitionNet.loadFromUri(url);
+        modelsLoaded=true;
+        setModel('✅','Face AI ready!','All 3 models loaded successfully',100);
+        document.getElementById('model-bar').style.background='rgba(16,185,129,0.1)';
+        return;
+      }catch(e){ console.warn('CDN failed:',url,e.message); }
+    }
+    setModel('⚠️','Models failed to load','Camera-only mode — face presence will be checked',100);
+    document.getElementById('model-bar').style.background='rgba(245,158,11,0.1)';
+  }
+
+  function setModel(icon,txt,sub,pct){
+    document.getElementById('model-icon').textContent=icon;
+    document.getElementById('model-txt').textContent=txt;
+    document.getElementById('model-sub').textContent=sub;
+    document.getElementById('model-pbar').style.width=pct+'%';
+  }
+
+  async function openCamera(){
+    try{
+      cameraStream=await navigator.mediaDevices.getUserMedia(
+        {video:{width:{ideal:640},height:{ideal:480},facingMode:'user'}});
+      const v=document.getElementById('video');
+      v.srcObject=cameraStream;
+      await new Promise(res=>v.onloadedmetadata=res);
+      document.getElementById('cam-lbl').textContent='📷 Look directly at the camera';
+    }catch(e){
+      document.getElementById('cam-lbl').textContent='❌ Camera denied';
+      setFaceResult('danger','❌ Camera access denied.<br>Allow camera access then reload. On phone: tap 🔒 in address bar → Camera → Allow');
+      // ✅ FIX 2: Enable btn4 (Step 4's Continue), not btn3
+      faceOK=true;
+      document.getElementById('btn4').disabled=false;
+    }
+  }
+
+  async function doFaceScan(){
+    const btn=document.getElementById('btn-scan');
+    btn.disabled=true; btn.innerHTML='<span class="spinner"></span> Scanning...';
+    document.getElementById('btn-retry').style.display='none';
+    document.getElementById('face-result').innerHTML='';
+
+    const video=document.getElementById('video');
+
+    if(!modelsLoaded){
+      setFaceResult('warning','⚠️ AI models not loaded. Accepting for demo — face presence assumed.');
+      faceOK=true;
+      // ✅ FIX 3: Enable btn4 (Step 4's Continue), not btn3
+      document.getElementById('btn4').disabled=false;
+      document.getElementById('btn-retry').style.display='inline-flex';
+      btn.innerHTML='📸 Scan My Face'; btn.disabled=false;
+      return;
+    }
+
+    try{
+      setFaceResult('info','🔍 Detecting your face... hold still and look at camera...');
+
+      const opts=new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:0.4});
+      const live=await faceapi.detectSingleFace(video,opts).withFaceLandmarks().withFaceDescriptor();
+
+      if(!live){
+        setFaceResult('danger',
+          '❌ No face detected in camera.<br>'+
+          '• Ensure your face is well-lit (face light source)<br>'+
+          '• Look straight at the camera<br>'+
+          '• Move 30–60cm from screen<br>'+
+          '• Remove glasses if wearing any<br>'+
+          '• Click Retry Scan');
+        document.getElementById('btn-retry').style.display='inline-flex';
+        btn.innerHTML='📸 Scan My Face'; btn.disabled=false;
+        return;
+      }
+
+      // Draw detection box
+      const canvas=document.getElementById('overlay');
+      faceapi.matchDimensions(canvas,{width:video.videoWidth,height:video.videoHeight});
+      const res=faceapi.resizeResults(live,{width:video.videoWidth,height:video.videoHeight});
+      const ctx=canvas.getContext('2d');
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.strokeStyle='#10b981'; ctx.lineWidth=3;
+      const b=res.detection.box;
+      ctx.strokeRect(b.x,b.y,b.width,b.height);
+      ctx.fillStyle='rgba(16,185,129,0.2)';
+      ctx.fillRect(b.x,b.y,b.width,b.height);
+
+      const refImg=document.getElementById('ref-img');
+      const hasRef=selectedStudent.has_photo && refImg.src && refImg.complete && refImg.naturalWidth>0;
+
+      if(hasRef){
+        setFaceResult('info','✅ Face detected! Comparing with your registered photo...');
+        const ref=await faceapi.detectSingleFace(refImg,opts).withFaceLandmarks().withFaceDescriptor();
+        if(!ref){
+          setFaceResult('danger','❌ Could not read face from registered photo. Ask admin to upload a clearer front-facing photo of you.');
+          faceOK=false;
+        } else {
+          const dist=faceapi.euclideanDistance(live.descriptor,ref.descriptor);
+          const sim=Math.round((1-Math.min(dist,1))*100);
+          if(dist<0.5){
+            setFaceResult('success',`✅ <strong>Face matched!</strong> Similarity: ${sim}% — You are verified.`);
+            faceOK=true;
+          } else if(dist<0.65){
+            setFaceResult('success',`✅ Face accepted (similarity: ${sim}%). Proceeding.`);
+            faceOK=true;
+          } else {
+            setFaceResult('danger',`❌ Face mismatch (similarity: ${sim}%). This doesn't look like the registered photo.<br>Try better lighting or contact your teacher.`);
+            faceOK=false;
+          }
+        }
+      } else {
+        setFaceResult('success','✅ Face detected! (No reference photo — presence confirmed.)');
+        faceOK=true;
+      }
+
+      // ✅ FIX 4: Enable btn4 (Step 4's Continue), not btn3
+      if(faceOK) document.getElementById('btn4').disabled=false;
+      document.getElementById('btn-retry').style.display='inline-flex';
+
+    }catch(e){
+      setFaceResult('danger','❌ Error: '+e.message);
+      console.error(e);
+    }
+    btn.innerHTML='📸 Scan My Face'; btn.disabled=false;
+  }
+
+  function setFaceResult(type,html){
+    document.getElementById('face-result').innerHTML=
+      `<div class="alert alert-${type}" style="margin-bottom:0.8rem">${html}</div>`;
+  }
+
+  // ── Step 5: Confirm ───────────────────────────────────
+  function buildConfirm(){
+    if(cameraStream) cameraStream.getTracks().forEach(t=>t.stop());
+    document.getElementById('confirm-list').innerHTML=`
+      <li><span class="ci">📷</span><div>QR Code: ✅ Verified</div></li>
+      <li><span class="ci">👤</span><div><strong>${selectedStudent.name}</strong> (${selectedStudent.roll_no})</div></li>
+      <li><span class="ci">📚</span><div>Subject: ${currentSession?currentSession.subject:'N/A'}</div></li>
+      <li><span class="ci">📅</span><div>Date: ${currentSession?currentSession.date:new Date().toISOString().split('T')[0]}</div></li>
+      <li><span class="ci">📍</span><div>Location: ${geoOK?'✅ Verified':'⚠️ Demo mode'}</div></li>
+      <li><span class="ci">📸</span><div>Face: ${faceOK?'✅ Verified':'⚠️ Not verified'}</div></li>
+      <li><span class="ci">🕐</span><div>${new Date().toLocaleTimeString()}</div></li>`;
+  }
+
+  // ── Submit ────────────────────────────────────────────
+  async function submitAttendance(){
+    const btn=document.getElementById('btn-submit');
+    btn.disabled=true; btn.innerHTML='<span class="spinner"></span> Submitting...';
+    try{
+      const res=await fetch('/api/attendance/mark',{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          student_id:selectedStudent.id,
+          session_id:currentSession?currentSession.id:0,
+          lat:userLat||0, lng:userLng||0,
+          face_matched:faceOK
+        })
+      });
+      const data=await res.json();
+      if(data.success){
+        if(cameraStream) cameraStream.getTracks().forEach(t=>t.stop());
+        const name=encodeURIComponent(selectedStudent.name);
+        const monMin=data.monitor_minutes||40;
+        window.location.href=
+          `/monitor.html?student_id=${selectedStudent.id}&session_id=${currentSession.id}` +
+          `&monitor_min=${monMin}&start=${Date.now()}&name=${name}`;
+      } else {
+        [1,2,3,4,5].forEach(i=>document.getElementById('step-'+i).style.display='none');
+        const fin=document.getElementById('final');
+        fin.style.display='block';
+        fin.innerHTML=`<div class="alert alert-danger">❌ ${data.message}</div>
+          <button class="btn btn-secondary" onclick="location.reload()">← Try Again</button>`;
+        btn.disabled=false; btn.innerHTML='✅ Mark My Attendance';
+      }
+    }catch(e){
+      btn.disabled=false; btn.innerHTML='✅ Mark My Attendance';
+      alert('Server error: '+e.message);
+    }
+  }
+
+  init();
+  </script>
+</body>
+</html>

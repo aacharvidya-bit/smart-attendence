@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: smart-attendance-system
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: RENDER
+        value: true
+      - key: DB_PATH
+        value: /data/attendance.db
+    disk:
+      name: attendance-data
+      mountPath: /data
+      sizeGB: 1
